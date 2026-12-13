@@ -17,12 +17,20 @@ on:
         options:
           - Release
           - Debug
+      version:
+        description: Version tag baked into artifacts (e.g. 12.0.1-custom). Blank uses CMake defaults.
+        type: string
+        default: ''
   workflow_call:
     inputs:
       build-type:
         description: Type of build (Debug or Release)
         type: string
         default: Release
+      version:
+        description: Version tag baked into artifacts (e.g. 12.0.1-custom). Blank uses CMake defaults.
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -63,11 +71,30 @@ jobs:
           qt-version: 6.11.2
 
       - name: Configure project
+        shell: bash
         run: |
+          set -eu
+          # Derive numeric x.y.z from the release tag (e.g. 12.0.1-custom -> 12/0/1)
+          # so the exe VERSIONINFO resource matches the tag instead of staying at 12.0.0.
+          VERSION_DEFS=()
+          if [[ "${{ inputs.version }}" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[3]}"
+            echo "Baking version $MAJOR.$MINOR.$PATCH into VERSIONINFO"
+            VERSION_DEFS=(
+              "-DLauncher_VERSION_MAJOR=$MAJOR"
+              "-DLauncher_VERSION_MINOR=$MINOR"
+              "-DLauncher_VERSION_PATCH=$PATCH"
+            )
+          else
+            echo "No numeric version in '${{ inputs.version }}'; using CMake defaults"
+          fi
           cmake --preset "$CMAKE_PRESET" \
             -D "Launcher_UPDATER_GITHUB_REPO=$UPDATER_REPO" \
             -D "VCPKG_HOST_TRIPLET=$VCPKG_TRIPLET" \
-            -D "VCPKG_TARGET_TRIPLET=$VCPKG_TRIPLET"
+            -D "VCPKG_TARGET_TRIPLET=$VCPKG_TRIPLET" \
+            ${VERSION_DEFS[@]+"${VERSION_DEFS[@]}"}
 
       - name: Run build
         run: cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"

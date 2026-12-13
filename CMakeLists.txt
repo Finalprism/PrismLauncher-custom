@@ -184,9 +184,12 @@ set(Launcher_LOGIN_CALLBACK_URL "https://prismlauncher.org/successful-login" CAC
 set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" CACHE STRING "URL for legacy (<=1.5.2) FML Libraries.")
 
 ######## Set version numbers ########
-set(Launcher_VERSION_MAJOR 12)
-set(Launcher_VERSION_MINOR 0)
-set(Launcher_VERSION_PATCH 0)
+# These are CACHE variables so CI can override them from the git tag via -D.
+# The tag (e.g. 12.0.1-custom) is parsed into numeric major/minor/patch,
+# keeping the exe VERSIONINFO resource in sync with the released tag.
+set(Launcher_VERSION_MAJOR 12 CACHE STRING "Launcher major version")
+set(Launcher_VERSION_MINOR 0 CACHE STRING "Launcher minor version")
+set(Launcher_VERSION_PATCH 0 CACHE STRING "Launcher patch version")
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.0")

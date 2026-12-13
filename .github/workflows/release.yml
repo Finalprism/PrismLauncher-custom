@@ -18,6 +18,7 @@ jobs:
       contents: read
     with:
       build-type: Release
+      version: ${{ github.ref_name }}
 
   create_release:
     name: Publish Release

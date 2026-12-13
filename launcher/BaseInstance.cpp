@@ -47,6 +47,7 @@
 #include "Application.h"
 #include "Json.h"
 #include "LaunchController.h"
+#include "icons/IconList.h"
 #include "launch/LaunchTask.h"
 #include "settings/Setting.h"
 
@@ -75,6 +76,40 @@ BaseInstance::BaseInstance(SettingsObject* globalSettings, std::unique_ptr<Setti
 {
     m_settings->registerSetting("name", "Unnamed Instance");
     m_settings->registerSetting("iconKey", "default");
+
+    const auto currentIconKey = m_settings->get("iconKey").toString();
+    if (APPLICATION->icons()->getIconIndex(currentIconKey) == -1) {
+        static const QHash<QString, QString> s_legacyIconMapping{
+            { "bee_legacy", "bee" },
+            { "brick_legacy", "brick" },
+            { "chicken_legacy", "chicken" },
+            { "creeper_legacy", "creeper" },
+            { "diamond_legacy", "diamond" },
+            { "dirt_legacy", "dirt" },
+            { "enderman_legacy", "enderman" },
+            { "enderpearl_legacy", "enderpearl" },
+            { "flame_legacy", "flame" },
+            { "fox_legacy", "fox" },
+            { "ftb_logo_legacy", "ftb_logo" },
+            { "ftb_glow", "ftb_logo" },
+            { "gear_legacy", "gear" },
+            { "gold_legacy", "gold" },
+            { "grass_legacy", "grass" },
+            { "herobrine_legacy", "herobrine" },
+            { "iron_legacy", "iron" },
+            { "magitech_legacy", "magitech" },
+            { "meat_legacy", "meat" },
+            { "netherstar_legacy", "netherstar" },
+            { "planks_legacy", "planks" },
+            { "skeleton_legacy", "skeleton" },
+            { "squarecreeper_legacy", "squarecreeper" },
+            { "steve_legacy", "steve" },
+            { "stone_legacy", "stone" },
+            { "tnt_legacy", "tnt" },
+        };
+        m_settings->set("iconKey", s_legacyIconMapping.value(currentIconKey, currentIconKey));
+    }
+
     m_settings->registerSetting("notes", "");
 
     m_settings->registerSetting("lastLaunchTime", 0);
@@ -459,8 +494,13 @@ QList<ShortcutData> BaseInstance::shortcuts() const
         if (!dict.contains("name") || !dict.contains("filePath") || !dict.contains("target")) {
             continue;
         }
+        // TODO(@getchoo): This should really be represented as a string so internal enum re-orderings don't fuck up how we read this back
         int value = dict["target"].toInt(-1);
-        if (!dict.value("name").isString() || !dict.value("filePath").isString() || value < 0 || value >= 3) {
+        // It would help avoid this messy checking, which is here to avoid easy off-by-one errors in manual int comparision
+        // ...and make it more apparent what we're actually checking
+        const auto newestKnownTarget = static_cast<int>(ShortcutTarget::Other);
+        if (!dict.value("name").isString() || !dict.value("filePath").isString() || value < 0 || value > newestKnownTarget) {
+            qWarning() << "Skipping shortcut of target level" << value << "with unknown fields";
             continue;
         }
 

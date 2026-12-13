@@ -162,8 +162,3 @@ void YggdrasilLoginDialog::onTaskFailed(QString reason)
     m_statusLabel->setText(tr("登录失败：%1").arg(reason));
     m_statusLabel->setVisible(true);
 }
-
-void YggdrasilLoginDialog::onTaskStatus(QString status)
-{
-    m_statusLabel->setText(status);
-}

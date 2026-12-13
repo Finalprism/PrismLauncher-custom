@@ -33,7 +33,6 @@ class YggdrasilLoginDialog : public QDialog {
    protected slots:
     void tryLogin();
     void onTaskFailed(QString reason);
-    void onTaskStatus(QString status);
 
    private:
     MinecraftAccountPtr m_account;

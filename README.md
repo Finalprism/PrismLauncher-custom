@@ -11,8 +11,6 @@
   <br />This is a <b>fork</b> of the MultiMC Launcher and is <b>not</b> endorsed by it.
 </p>
 
-> 基于 Prism Launcher 的第三方账户修改版（Yggdrasil 外置登录 / MIUI 主题），与原项目无关，仅自用。
-
 ## Installation
 
 - All downloads and instructions for Prism Launcher can be found on our [Website](https://prismlauncher.org/download).

@@ -250,7 +250,6 @@ void FlameCreationTask::executeTask()
                             scheduleToDelete(m_parent, oldMinecraftDir, relativePath, true);
                         }
 
-                        createInst();
                         return {};
                     };
 

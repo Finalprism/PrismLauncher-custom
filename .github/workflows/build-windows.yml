@@ -70,31 +70,33 @@ jobs:
           vcvars-arch: amd64
           qt-version: 6.11.2
 
-      - name: Configure project
+      - name: Stamp version from tag
         shell: bash
         run: |
           set -eu
           # Derive numeric x.y.z from the release tag (e.g. 12.0.1-custom -> 12/0/1)
-          # so the exe VERSIONINFO resource matches the tag instead of staying at 12.0.0.
-          VERSION_DEFS=()
+          # and stamp it into CMakeLists.txt so the exe VERSIONINFO resource matches
+          # the tag instead of staying at 12.0.0. Editing the source directly avoids
+          # relying on -D cache variables surviving into configure_file().
           if [[ "${{ inputs.version }}" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
             MAJOR="${BASH_REMATCH[1]}"
             MINOR="${BASH_REMATCH[2]}"
             PATCH="${BASH_REMATCH[3]}"
-            echo "Baking version $MAJOR.$MINOR.$PATCH into VERSIONINFO"
-            VERSION_DEFS=(
-              "-DLauncher_VERSION_MAJOR=$MAJOR"
-              "-DLauncher_VERSION_MINOR=$MINOR"
-              "-DLauncher_VERSION_PATCH=$PATCH"
-            )
+            echo "Stamping version $MAJOR.$MINOR.$PATCH into CMakeLists.txt"
+            sed -i -E "s/set\(Launcher_VERSION_MAJOR [0-9]+\)/set(Launcher_VERSION_MAJOR $MAJOR)/" CMakeLists.txt
+            sed -i -E "s/set\(Launcher_VERSION_MINOR [0-9]+\)/set(Launcher_VERSION_MINOR $MINOR)/" CMakeLists.txt
+            sed -i -E "s/set\(Launcher_VERSION_PATCH [0-9]+\)/set(Launcher_VERSION_PATCH $PATCH)/" CMakeLists.txt
+            grep -n "set(Launcher_VERSION_" CMakeLists.txt
           else
-            echo "No numeric version in '${{ inputs.version }}'; using CMake defaults"
+            echo "No numeric version in '${{ inputs.version }}'; keeping CMake defaults"
           fi
+
+      - name: Configure project
+        run: |
           cmake --preset "$CMAKE_PRESET" \
             -D "Launcher_UPDATER_GITHUB_REPO=$UPDATER_REPO" \
             -D "VCPKG_HOST_TRIPLET=$VCPKG_TRIPLET" \
-            -D "VCPKG_TARGET_TRIPLET=$VCPKG_TRIPLET" \
-            ${VERSION_DEFS[@]+"${VERSION_DEFS[@]}"}
+            -D "VCPKG_TARGET_TRIPLET=$VCPKG_TRIPLET"
 
       - name: Run build
         run: cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"

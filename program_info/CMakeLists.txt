@@ -56,7 +56,7 @@ configure_file(${Launcher_AppID}.mime.xml ${Launcher_AppID}.xml COPYONLY)
 if(MSVC)
     set(Launcher_MSVC_Redist_NSIS_Section [=[
 !ifdef haveNScurl
-Section "Visual Studio Runtime"
+Section "Visual C++ 运行库"
     Var /GLOBAL vc_redist_exe
     ${If} ${IsNativeARM64}
         StrCpy $vc_redist_exe "vc_redist.arm64.exe"

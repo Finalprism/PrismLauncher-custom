@@ -366,7 +366,7 @@ SectionEnd
 ;------------------------------------
 
 ; The stuff to install
-Section "@Launcher_DisplayName@"
+Section "@Launcher_DisplayName@ 主程序"
 
   SectionIn RO
 
@@ -433,13 +433,13 @@ SectionEnd
 
 @Launcher_MSVC_Redist_NSIS_Section@
 
-Section "Start Menu Shortcut" SM_SHORTCUTS
+Section "开始菜单快捷方式" SM_SHORTCUTS
 
   CreateShortcut "$SMPROGRAMS\@Launcher_DisplayName@.lnk" "$INSTDIR\@Launcher_APP_BINARY_NAME@.exe" "" "$INSTDIR\@Launcher_APP_BINARY_NAME@.exe" 0
 
 SectionEnd
 
-Section /o "Desktop Shortcut" DESKTOP_SHORTCUTS
+Section /o "桌面快捷方式" DESKTOP_SHORTCUTS
 
   CreateShortcut "$DESKTOP\@Launcher_DisplayName@.lnk" "$INSTDIR\@Launcher_APP_BINARY_NAME@.exe" "" "$INSTDIR\@Launcher_APP_BINARY_NAME@.exe" 0
 
@@ -453,7 +453,7 @@ SectionEnd
 !define APPNAME "@Launcher_DisplayName@"
 !define APPCMDTEXT "@Launcher_DisplayName@"
 
-Section /o "Shell Association (Open-With dialog)" SHELL_ASSOC
+Section /o "文件关联（打开方式对话框）" SHELL_ASSOC
 
   !insertmacro APP_SETUP `${APPDESCRIPTION}` `${APPICON}` `${APPID}` `${APPCMDTEXT}` `${APPEXE}` `${APPCMDTEXT}` '$INSTDIR\${APPEXE} -I "%1"'
 

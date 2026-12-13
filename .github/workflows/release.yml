@@ -1,12 +1,19 @@
 name: Build Windows and Make Release
 
-# Tag push -> build Windows-only artifacts -> publish a GitHub Release.
+# Tag push OR manual dispatch -> build Windows-only artifacts -> publish a GitHub Release.
 # The built-in PrismUpdater reads these assets to do overwrite-install updates.
 
 on:
   push:
     tags:
       - "*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag to publish (e.g. 12.0.2-custom). Creates the tag if missing.'
+        type: string
+        required: true
+        default: '12.0.2-custom'
 
 permissions: {}
 
@@ -18,7 +25,7 @@ jobs:
       contents: read
     with:
       build-type: Release
-      version: ${{ github.ref_name }}
+      version: ${{ inputs.version || github.ref_name }}
 
   create_release:
     name: Publish Release
@@ -27,9 +34,14 @@ jobs:
       contents: write
     runs-on: ubuntu-slim
     steps:
-      - name: Get version from tag
+      - name: Resolve release version
         id: version
-        run: echo "VERSION=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+        shell: bash
+        run: |
+          set -eu
+          VERSION="${{ inputs.version || github.ref_name }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Publishing release version: $VERSION"
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
@@ -60,7 +72,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref }}
+          tag_name: ${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           name: Prism Launcher ${{ env.VERSION }}
           draft: false
           prerelease: false

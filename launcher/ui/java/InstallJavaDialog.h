@@ -19,6 +19,7 @@
 #pragma once
 
 #include <QDialog>
+#include "tasks/Task.h"
 #include "ui/pages/BasePageProvider.h"
 
 class MinecraftInstance;
@@ -42,5 +43,9 @@ class InstallDialog final : public QDialog, private BasePageProvider {
    private:
     PageContainer* m_container;
     QDialogButtonBox* m_buttons;
+    // Keep the meta load task alive for the dialog's lifetime. It runs
+    // asynchronously; a local shared_ptr would be destroyed when the
+    // constructor returns while the task is still emitting signals.
+    Task::Ptr m_metaLoadTask;
 };
 }  // namespace Java

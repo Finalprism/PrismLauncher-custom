@@ -261,16 +261,18 @@ InstallDialog::InstallDialog(const QString& uid, MinecraftInstance* instance, QW
             if (versions->isLoaded()) {
                 recommendedJavas = getRecommendedJavaVersionsFromVersionList(versions);
             } else {
-                auto newTask = versions->getLoadTask();
-                if (newTask) {
-                    connect(newTask.get(), &Task::succeeded, this, [this, versions] {
+                // Hold the task in a member so it stays alive while running
+                // asynchronously; a local shared_ptr dies at end of constructor.
+                m_metaLoadTask = versions->getLoadTask();
+                if (m_metaLoadTask) {
+                    connect(m_metaLoadTask.get(), &Task::succeeded, this, [this, versions] {
                         auto recommendedJavas = getRecommendedJavaVersionsFromVersionList(versions);
                         for (BasePage* page : m_container->getPages()) {
                             pageCast(page)->setRecommendedMajors(recommendedJavas);
                         }
                     });
-                    if (!newTask->isRunning()) {
-                        newTask->start();
+                    if (!m_metaLoadTask->isRunning()) {
+                        m_metaLoadTask->start();
                     }
                 } else {
                     recommendedJavas = getRecommendedJavaVersionsFromVersionList(versions);
@@ -352,7 +354,9 @@ void InstallDialog::done(int result)
                 seq->addTask(makeShared<Java::SymlinkTask>(finalPath));
                 task = seq;
 #endif
-                connect(task.get(), &Task::failed, this, [this, &deletePath](const QString& reason) {
+                // Capture deletePath by value: a by-reference capture would
+                // dangle once done() returns before a late failure signal fires.
+                connect(task.get(), &Task::failed, this, [this, deletePath](const QString& reason) {
                     QString error = QString("Java download failed: %1").arg(reason);
                     CustomMessageBox::selectable(this, tr("Error"), error, QMessageBox::Warning)->show();
                     deletePath();

@@ -146,7 +146,12 @@ void VersionSelectWidget::onTaskSucceeded()
     }
     sneakyProgressBar->setHidden(true);
     preselect();
-    m_load_task.reset();
+    // NOTE: Do NOT reset m_load_task here. This slot is invoked synchronously
+    // from Task::emitFailed()/emitSucceeded(); dropping the last shared_ptr here
+    // would destroy the task while its emitFailed() is still on the stack
+    // (it emits `finished()` right after `failed()`), leaving a dangling `this`
+    // and causing a 0xC0000005 in the launcher binary. Keep the finished task
+    // alive; it will be replaced on the next loadList() or freed with the widget.
 }
 
 void VersionSelectWidget::onTaskFailed(const QString& reason)

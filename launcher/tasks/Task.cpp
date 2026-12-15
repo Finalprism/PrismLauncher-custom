@@ -37,6 +37,7 @@
 #include "Task.h"
 
 #include <QDebug>
+#include <QPointer>
 
 #include "AssertHelpers.h"
 
@@ -126,7 +127,14 @@ void Task::emitFailed(QString reason)
     m_state = State::Failed;
     m_failReason = reason;
     qCCritical(taskLogC) << "Task" << describe() << "failed:" << reason;
+    // A failed/succeeded slot may synchronously drop the last shared_ptr owning
+    // this task (shared_qobject_ptr deletes via deleteLater(), and a nested event
+    // loop in a slot can process that deferred delete before emitFailed returns).
+    // Watch ourselves so we never touch members again if that happened.
+    QPointer<Task> guard(this);
     emit failed(reason);
+    if (!guard)
+        return;
     emit finished();
 }
 
@@ -141,7 +149,10 @@ void Task::emitAborted()
     m_failReason = tr("Aborted");
     if (m_show_debug)
         qCDebug(taskLogC) << "Task" << describe() << "aborted.";
+    QPointer<Task> guard(this);
     emit aborted();
+    if (!guard)
+        return;
     emit finished();
 }
 
@@ -155,7 +166,10 @@ void Task::emitSucceeded()
     m_state = State::Succeeded;
     if (m_show_debug)
         qCDebug(taskLogC) << "Task" << describe() << "succeeded";
+    QPointer<Task> guard(this);
     emit succeeded();
+    if (!guard)
+        return;
     emit finished();
 }
 

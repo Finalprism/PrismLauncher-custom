@@ -214,7 +214,14 @@ void InstanceWindow::restartInstance()
 bool InstanceWindow::event(QEvent* event)
 {
     if (event->type() == QEvent::WindowDeactivate && !m_ignoreDeactivate) {
-        m_container->selectedPage()->apply();
+        // Guard: a nested dialog (e.g. Java install) can deactivate this window
+        // while a page is being rebuilt after a failed async task. The current
+        // page pointer may be in flux; never dereference a null page/container.
+        if (m_container) {
+            if (auto* page = m_container->selectedPage()) {
+                page->apply();
+            }
+        }
     }
     return QMainWindow::event(event);
 }

@@ -39,6 +39,7 @@
 
 #include <QDebug>
 #include <QKeyEvent>
+#include <QRegularExpression>
 #include <QTime>
 #include <QtAlgorithms>
 #include <limits>
@@ -69,6 +70,7 @@ ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::Pr
     ui->setupUi(this);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
+    ui->overallProgressBar->setHidden(true);  // 检测到阶段进度时再显示
     changeProgress(0, 100);
     updateSize(true);
     hideSkipButton();
@@ -153,6 +155,7 @@ int ProgressDialog::execWithTask(Task* task)
     taskProgress.clear();
     m_loggedSteps.clear();
     ui->logTextEdit->clear();
+    ui->overallProgressBar->setHidden(true);
     updateSize();
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
@@ -212,7 +215,42 @@ void ProgressDialog::onTaskSucceeded()
 
 void ProgressDialog::changeStatus([[maybe_unused]] const QString& status)
 {
-    ui->globalStatusLabel->setText(m_task->getStatus());
+    const QString text = m_task ? m_task->getStatus() : status;
+
+    // 阶段进度文本本身不是 job 名，不覆盖状态栏；其余文本视为当前 job 名显示。
+    if (!tryUpdateStageProgress(text) && !text.isEmpty()) {
+        ui->globalStatusLabel->setText(text);
+    }
+}
+
+bool ProgressDialog::tryUpdateStageProgress(const QString& status)
+{
+    // SequentialTask::updateState() -> "Executing task %1 out of %2"
+    // 中文译文语序为 "执行 %2 中的任务 %1"，即总阶段数在前、当前阶段在后。
+    static const QRegularExpression reEn(QStringLiteral("Executing\\s+task\\s+(\\d+)\\s+out\\s+of\\s+(\\d+)"));
+    static const QRegularExpression reZh(QStringLiteral("执行\\s*(\\d+)\\s*中的任务\\s*(\\d+)"));
+
+    auto m = reEn.match(status);
+    int current = -1, total = -1;
+    if (m.hasMatch()) {
+        current = m.captured(1).toInt();
+        total = m.captured(2).toInt();
+    } else {
+        m = reZh.match(status);
+        if (m.hasMatch()) {
+            total = m.captured(1).toInt();
+            current = m.captured(2).toInt();
+        }
+    }
+
+    if (current < 0 || total <= 0)
+        return false;
+
+    if (ui->overallProgressBar->isHidden())
+        ui->overallProgressBar->setVisible(true);
+    ui->overallProgressBar->setRange(0, total);
+    ui->overallProgressBar->setValue(qBound(0, current, total));
+    return true;
 }
 
 // 把 details（"进度\n速度(剩余时间)"）拆成当前项进度文字与速度文字

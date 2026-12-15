@@ -92,6 +92,8 @@ class ProgressDialog : public QDialog {
     void addTaskProgress(const TaskStepProgress& progress);
     void appendLog(const QString& line);
     void updatePercent(qint64 current, qint64 total);
+    // 从顶层任务的 status 文本中解析阶段进度，返回是否识别到阶段计数
+    bool tryUpdateStageProgress(const QString& status);
 
    private:
     Ui::ProgressDialog* ui;

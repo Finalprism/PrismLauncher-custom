@@ -38,12 +38,13 @@
 #include "ui_ProgressDialog.h"
 
 #include <QDebug>
-#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QTime>
+#include <QtAlgorithms>
 #include <limits>
 
 #include "tasks/Task.h"
+#include "ui/widgets/SubTaskProgressBar.h"
 
 // map a value in a numeric range of an arbitrary type to between 0 and INT_MAX
 // for getting the best precision out of the qt progress bar
@@ -68,7 +69,6 @@ ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::Pr
     ui->setupUi(this);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
-    ui->currentItemProgressBar->setRange(0, 0);  // 忙碌态，直到收到第一个 stepProgress
     changeProgress(0, 100);
     updateSize(true);
     hideSkipButton();
@@ -104,6 +104,8 @@ ProgressDialog::~ProgressDialog()
     for (auto conn : this->m_taskConnections) {
         disconnect(conn);
     }
+    qDeleteAll(taskProgress);
+    taskProgress.clear();
     delete ui;
 }
 
@@ -146,11 +148,11 @@ int ProgressDialog::execWithTask(Task* task)
     this->m_taskConnections.push_back(connect(task, &Task::abortStatusChanged, ui->skipButton, &QPushButton::setEnabled));
     this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, ui->skipButton, &QPushButton::setText));
 
+    // 清空上一次任务的并行项进度条
+    qDeleteAll(taskProgress);
+    taskProgress.clear();
     m_loggedSteps.clear();
     ui->logTextEdit->clear();
-    ui->currentDownloadLabel->clear();
-    ui->speedLabel->clear();
-    ui->currentItemProgressBar->setRange(0, 0);
     updateSize();
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
@@ -251,27 +253,38 @@ void ProgressDialog::updatePercent(qint64 current, qint64 total)
     ui->globalPercentLabel->setText(text);
 }
 
+void ProgressDialog::addTaskProgress(const TaskStepProgress& progress)
+{
+    auto* bar = new SubTaskProgressBar(ui->downloadContainer);
+    taskProgress.insert(progress.uid, bar);
+    ui->downloadLayout->addWidget(bar);
+}
+
 void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
 {
-    // 顶部三组信息：当前下载内容 / 当前项进度 / 下载速度
+    // 每个并行下载项一个进度条：状态(文件名) + 速度(右侧) + 进度
+    if (!taskProgress.contains(task_progress.uid))
+        addTaskProgress(task_progress);
+    auto* task_bar = taskProgress.value(task_progress.uid);
+
     QString progressText, speedText;
     splitDetails(task_progress.details, progressText, speedText);
 
-    QString currentText = task_progress.status;
-    if (!progressText.isEmpty())
-        currentText += QStringLiteral("  -  ") + progressText;
-    // 单行显示，过长则省略中间部分；布局未就绪时 width 可能为 0，给一个下限
-    QFontMetrics fm(ui->currentDownloadLabel->font());
-    const int availWidth = qMax(ui->currentDownloadLabel->width(), 260);
-    ui->currentDownloadLabel->setText(fm.elidedText(currentText, Qt::ElideMiddle, availWidth));
-    ui->speedLabel->setText(speedText);
+    task_bar->setStatus(task_progress.status);
+    // details 区域显示速度；若没有速度则退回到进度文字
+    task_bar->setDetails(speedText.isEmpty() ? progressText : speedText);
 
     const auto [mapped_current, mapped_total] = map_int_zero_max<qint64>(task_progress.current, task_progress.total, 0);
-    if (task_progress.total <= 0) {
-        ui->currentItemProgressBar->setRange(0, 0);
-    } else {
-        ui->currentItemProgressBar->setRange(0, mapped_total);
-        ui->currentItemProgressBar->setValue(mapped_current);
+    if (task_progress.total <= 0)
+        task_bar->setRange(0, 0);  // 忙碌态
+    else
+        task_bar->setRange(0, mapped_total);
+    task_bar->setValue(mapped_current);
+
+    // 完成的项从并行区移除，只留下正在下载的项
+    if (task_progress.isDone()) {
+        taskProgress.remove(task_progress.uid);
+        delete task_bar;
     }
 
     // 日志区：每个子任务的状态变化记一行，完成/失败单独记一行，避免刷屏

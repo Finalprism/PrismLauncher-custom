@@ -36,11 +36,14 @@
 #pragma once
 
 #include <QDialog>
+#include <QHash>
 #include <QSet>
+#include <QUuid>
 #include <memory>
 
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
+#include "ui/widgets/SubTaskProgressBar.h"
 
 class Task;
 class SequentialTask;
@@ -86,6 +89,7 @@ class ProgressDialog : public QDialog {
 
    private:
     bool handleImmediateResult(QDialog::DialogCode& result);
+    void addTaskProgress(const TaskStepProgress& progress);
     void appendLog(const QString& line);
     void updatePercent(qint64 current, qint64 total);
 
@@ -96,6 +100,8 @@ class ProgressDialog : public QDialog {
 
     QList<QMetaObject::Connection> m_taskConnections;
 
+    // 当前并行的下载项，每个 uid 一个进度条
+    QHash<QUuid, SubTaskProgressBar*> taskProgress;
     // 已经写入日志的子任务 uid，避免 status/details 每次刷新都重复打印
     QSet<QString> m_loggedSteps;
 };

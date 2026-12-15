@@ -20,6 +20,9 @@
 #include "SubTaskProgressBar.h"
 #include "ui_SubTaskProgressBar.h"
 
+#include <QFontMetrics>
+#include <QResizeEvent>
+
 unique_qobject_ptr<SubTaskProgressBar> SubTaskProgressBar::create(QWidget* parent)
 {
     auto progress_bar = new SubTaskProgressBar(parent);
@@ -47,7 +50,22 @@ void SubTaskProgressBar::setValue(int value)
 
 void SubTaskProgressBar::setStatus(QString status)
 {
-    ui->statusLabel->setText(status);
+    m_statusText = status;
+    elideStatus();
+}
+
+void SubTaskProgressBar::elideStatus()
+{
+    // 单行显示，超长（整条 URL）按可用宽度截断加省略号，避免撑高单项
+    QFontMetrics fm(ui->statusLabel->font());
+    const int avail = qMax(ui->statusLabel->width(), 40);
+    ui->statusLabel->setText(fm.elidedText(m_statusText, Qt::ElideMiddle, avail));
+}
+
+void SubTaskProgressBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    elideStatus();
 }
 
 void SubTaskProgressBar::setDetails(QString details)

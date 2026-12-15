@@ -39,6 +39,13 @@ class SubTaskProgressBar : public QWidget {
     void setStatus(QString status);
     void setDetails(QString details);
 
+   protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+   private:
+    void elideStatus();
+
    private:
     Ui::SubTaskProgressBar* ui;
+    QString m_statusText;
 };

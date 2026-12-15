@@ -38,12 +38,12 @@
 #include "ui_ProgressDialog.h"
 
 #include <QDebug>
+#include <QFontMetrics>
 #include <QKeyEvent>
+#include <QTime>
 #include <limits>
 
 #include "tasks/Task.h"
-
-#include "ui/widgets/SubTaskProgressBar.h"
 
 // map a value in a numeric range of an arbitrary type to between 0 and INT_MAX
 // for getting the best precision out of the qt progress bar
@@ -66,9 +66,9 @@ std::tuple<int, int> map_int_zero_max(T current, T range_max, T range_min)
 ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
-    ui->taskProgressScrollArea->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
+    ui->currentItemProgressBar->setRange(0, 0);  // 忙碌态，直到收到第一个 stepProgress
     changeProgress(0, 100);
     updateSize(true);
     hideSkipButton();
@@ -109,32 +109,13 @@ ProgressDialog::~ProgressDialog()
 
 void ProgressDialog::updateSize(bool recenterParent)
 {
-    QSize lastSize = this->size();
-    QPoint lastPos = this->pos();
-    int minHeight = ui->globalStatusDetailsLabel->minimumSize().height() + (ui->verticalLayout->spacing() * 2);
-    minHeight += ui->globalProgressBar->minimumSize().height() + ui->verticalLayout->spacing();
-    if (!ui->taskProgressScrollArea->isHidden())
-        minHeight += ui->taskProgressScrollArea->minimumSizeHint().height() + ui->verticalLayout->spacing();
-    if (ui->skipButton->isVisible())
-        minHeight += ui->skipButton->height() + ui->verticalLayout->spacing();
-    minHeight = std::max(minHeight, 60);
-    QSize minSize = QSize(480, minHeight);
-
-    setMinimumSize(minSize);
-    adjustSize();
-
-    QSize newSize = this->size();
-    // if the current window is a different size
+    // 窗口尺寸固定，绝不让日志内容/状态文字的增减影响窗口大小。
+    // 日志区用 QPlainTextEdit 的 AdjustIgnored + 内部滚动条吸收内容变化。
+    QSize newSize = size();
     auto parent = this->parentWidget();
     if (recenterParent && parent) {
         auto newX = std::max(0, parent->x() + ((parent->width() - newSize.width()) / 2));
         auto newY = std::max(0, parent->y() + ((parent->height() - newSize.height()) / 2));
-        this->move(newX, newY);
-    } else if (lastSize != newSize) {
-        // center on old position after resize
-        QSize sizeDiff = lastSize - newSize;  // last size was smaller, the results should be negative
-        auto newX = std::max(0, lastPos.x() + (sizeDiff.width() / 2));
-        auto newY = std::max(0, lastPos.y() + (sizeDiff.height() / 2));
         this->move(newX, newY);
     }
 }
@@ -165,8 +146,11 @@ int ProgressDialog::execWithTask(Task* task)
     this->m_taskConnections.push_back(connect(task, &Task::abortStatusChanged, ui->skipButton, &QPushButton::setEnabled));
     this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, ui->skipButton, &QPushButton::setText));
 
-    m_is_multi_step = task->isMultiStep();
-    ui->taskProgressScrollArea->setHidden(!m_is_multi_step);
+    m_loggedSteps.clear();
+    ui->logTextEdit->clear();
+    ui->currentDownloadLabel->clear();
+    ui->speedLabel->clear();
+    ui->currentItemProgressBar->setRange(0, 0);
     updateSize();
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
@@ -227,49 +211,91 @@ void ProgressDialog::onTaskSucceeded()
 void ProgressDialog::changeStatus([[maybe_unused]] const QString& status)
 {
     ui->globalStatusLabel->setText(m_task->getStatus());
-    ui->globalStatusLabel->adjustSize();
-    ui->globalStatusDetailsLabel->setText(m_task->getDetails());
-    ui->globalStatusDetailsLabel->adjustSize();
-
-    updateSize();
 }
 
-void ProgressDialog::addTaskProgress(const TaskStepProgress& progress)
+// 把 details（"进度\n速度(剩余时间)"）拆成当前项进度文字与速度文字
+static void splitDetails(const QString& details, QString& outProgress, QString& outSpeed)
 {
-    SubTaskProgressBar* task_bar = new SubTaskProgressBar(this);
-    taskProgress.insert(progress.uid, task_bar);
-    ui->taskProgressLayout->addWidget(task_bar);
+    const int newline = details.indexOf('\n');
+    if (newline < 0) {
+        outProgress = details;
+        outSpeed.clear();
+        return;
+    }
+    outProgress = details.left(newline);
+    outSpeed = details.mid(newline + 1);
+}
+
+void ProgressDialog::appendLog(const QString& line)
+{
+    if (line.isEmpty())
+        return;
+    // 仅在用户本来就停在底部时自动跟随；用户上翻看历史时不打断
+    auto* bar = ui->logTextEdit->verticalScrollBar();
+    const bool wasAtBottom = bar->value() >= bar->maximum() - 8;
+
+    const QString ts = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
+    ui->logTextEdit->appendPlainText(QStringLiteral("[%1] %2").arg(ts, line));
+
+    if (wasAtBottom)
+        bar->setValue(bar->maximum());
+}
+
+void ProgressDialog::updatePercent(qint64 current, qint64 total)
+{
+    QString text;
+    if (total > 0) {
+        const int percent = static_cast<int>((static_cast<double>(current) / static_cast<double>(total)) * 100.0);
+        text = QStringLiteral("%1%").arg(qBound(0, percent, 100));
+    }
+    ui->globalPercentLabel->setText(text);
 }
 
 void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
 {
-    m_is_multi_step = true;
-    if (ui->taskProgressScrollArea->isHidden()) {
-        ui->taskProgressScrollArea->setHidden(false);
-        updateSize();
-    }
+    // 顶部三组信息：当前下载内容 / 当前项进度 / 下载速度
+    QString progressText, speedText;
+    splitDetails(task_progress.details, progressText, speedText);
 
-    if (!taskProgress.contains(task_progress.uid))
-        addTaskProgress(task_progress);
-    auto task_bar = taskProgress.value(task_progress.uid);
+    QString currentText = task_progress.status;
+    if (!progressText.isEmpty())
+        currentText += QStringLiteral("  -  ") + progressText;
+    // 单行显示，过长则省略中间部分；布局未就绪时 width 可能为 0，给一个下限
+    QFontMetrics fm(ui->currentDownloadLabel->font());
+    const int availWidth = qMax(ui->currentDownloadLabel->width(), 260);
+    ui->currentDownloadLabel->setText(fm.elidedText(currentText, Qt::ElideMiddle, availWidth));
+    ui->speedLabel->setText(speedText);
 
     const auto [mapped_current, mapped_total] = map_int_zero_max<qint64>(task_progress.current, task_progress.total, 0);
     if (task_progress.total <= 0) {
-        task_bar->setRange(0, 0);
+        ui->currentItemProgressBar->setRange(0, 0);
     } else {
-        task_bar->setRange(0, mapped_total);
+        ui->currentItemProgressBar->setRange(0, mapped_total);
+        ui->currentItemProgressBar->setValue(mapped_current);
     }
 
-    task_bar->setValue(mapped_current);
-    task_bar->setStatus(task_progress.status);
-    task_bar->setDetails(task_progress.details);
-    task_bar->setVisible(!task_progress.isDone());
+    // 日志区：每个子任务的状态变化记一行，完成/失败单独记一行，避免刷屏
+    const QString key = task_progress.uid.toString();
+    if (!m_loggedSteps.contains(key)) {
+        m_loggedSteps.insert(key);
+        appendLog(task_progress.status.isEmpty() ? task_progress.details : task_progress.status);
+    }
+    if (task_progress.isDone()) {
+        const QString doneKey = key + QStringLiteral(":done");
+        if (!m_loggedSteps.contains(doneKey)) {
+            m_loggedSteps.insert(doneKey);
+            appendLog(task_progress.state == TaskStepState::Succeeded
+                          ? QStringLiteral("[完成] ") + task_progress.status
+                          : QStringLiteral("[失败] ") + task_progress.status);
+        }
+    }
 }
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
     ui->globalProgressBar->setMaximum(total);
     ui->globalProgressBar->setValue(current);
+    updatePercent(current, total);
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)

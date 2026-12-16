@@ -186,6 +186,8 @@ void InstanceImportTask::processZipPack()
     auto progressStep = std::make_shared<TaskStepProgress>();
     connect(zipTask.get(), &Task::finished, this, [this, progressStep] {
         progressStep->state = TaskStepState::Succeeded;
+        // 完成时显示真实导入的包名，而不是 zip 内部最后一个被解压条目的名字（会误导成别的包）
+        progressStep->status = tr("Unpacked pack: %1").arg(QFileInfo(m_archivePath).fileName());
         stepProgress(*progressStep);
     });
 
